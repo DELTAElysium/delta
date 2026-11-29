@@ -1,0 +1,9 @@
+{
+  "name": "delta",
+  "version": "0.1.0",
+  "description": "DELTA: strategy hooks, basis vaults, funding-rate tokens and tokenized perp positions for tokenized equities on Elysium, marked to Hyperliquid.",
+  "license": "MIT",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server/index.js", "test": "node --test test/engine.test.js" }
+}

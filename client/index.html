@@ -1,0 +1,188 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DELTA · the derivatives layer for tokenized equities</title>
+<meta name="description" content="DELTA puts a derivatives desk next to every tokenized stock on Elysium: pools that hedge on Hyperliquid, a basis vault, tradable funding rates and tokenized perp positions.">
+<meta property="og:title" content="DELTA · the derivatives layer for tokenized equities"><meta property="og:description" content="Self-hedging pools, a basis vault, tradable funding rates and tokenized perp positions. Marked to Hyperliquid."><meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://deltaelysium.xyz/"><meta property="og:url" content="https://deltaelysium.xyz/"><meta property="og:type" content="website"><meta property="og:image" content="https://deltaelysium.xyz/og.png"><meta name="twitter:image" content="https://deltaelysium.xyz/og.png"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/delta.css">
+<style>
+section{position:relative;padding:clamp(80px,10vw,140px) 0}
+.disp{font:500 clamp(36px,6.2vw,84px)/1 var(--display);font-stretch:118%;letter-spacing:-.025em;color:var(--head)}
+.spread{display:flex;justify-content:space-between;align-items:baseline;gap:20px;flex-wrap:wrap}.spread .disp{white-space:nowrap}
+.labels{display:flex;align-items:center;gap:14px;margin-bottom:18px}.labels span{font:400 10px var(--mono);letter-spacing:.2em;text-transform:uppercase;color:var(--fog);white-space:nowrap}.labels i{flex:1;height:1px;background:var(--line)}
+.lead{max-width:600px;margin:34px auto 0;text-align:center;color:var(--fog);font-size:15px;line-height:1.7}.lead b{color:var(--ice);font-weight:400}
+.reveal{opacity:0;transform:translateY(16px);transition:opacity .6s ease,transform .6s ease}.reveal.in{opacity:1;transform:none}
+.rowc{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:center}
+#top{height:100vh;min-height:620px;padding:0;position:sticky;top:0;z-index:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+#field{position:absolute;inset:0;width:100%;height:100%}
+.hero-h{position:relative;text-align:center;font:500 clamp(40px,6.6vw,94px)/.98 var(--display);font-stretch:118%;letter-spacing:-.03em;color:var(--head);text-shadow:0 0 40px #0b0b0b,0 0 80px #0b0b0b,0 0 120px #0b0b0b;padding:0 20px;margin-top:6vh}
+.cue{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);width:22px;height:22px;border:1px solid var(--line2);border-radius:4px;display:flex;align-items:center;justify-content:center;font:10px var(--mono);color:var(--fog)}
+.over{position:relative;z-index:1;background:var(--void)}
+.ledger{margin-top:56px;padding:22px 26px}.ledger .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;gap:12px;flex-wrap:wrap}.ledger .yr{font:500 34px var(--display);font-stretch:112%;font-variant-numeric:tabular-nums}
+.cols{display:grid;grid-template-columns:1fr 1fr}.cols>div{padding:8px 26px 8px 0}.cols>div+div{border-left:1px solid var(--line);padding:8px 0 8px 26px}
+.lrow{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13px}.lrow span:first-child{color:var(--fog)}.lrow span:last-child{font:400 12px var(--mono);color:var(--ice);text-align:right}.lrow span.open{color:var(--steel)}.lrow span.held{color:var(--chrome)}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line);border:1px solid var(--line);margin-top:56px}
+.stats div{background:var(--carbon);padding:20px 22px;min-width:0}.stats span{font:400 10px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--fog);display:block}.stats b{font:500 30px var(--display);font-stretch:112%;display:block;margin-top:8px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.feed{display:grid;grid-template-columns:1fr 400px;gap:20px;margin-top:20px}.feed>*{min-width:0}
+.blk{display:grid;grid-template-columns:54px 1fr auto;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line);font:400 12px var(--mono);align-items:center;color:var(--fog)}.blk:last-child{border:0}.blk b{color:var(--ice);font-weight:400}
+.mark{display:flex;gap:22px;align-items:flex-start}.mark svg{width:54px;height:54px;flex:none}.mark h2{font:400 clamp(26px,3vw,38px)/1.2 var(--display);font-weight:400!important;color:var(--fog);max-width:760px}.mark h2 b{color:var(--ice);font-weight:500}
+.cards{display:flex;gap:20px;overflow-x:auto;padding:46px 0 10px;scroll-snap-type:x mandatory;scrollbar-width:thin}
+.dc{flex:0 0 310px;scroll-snap-align:start;padding:22px;min-height:330px;display:flex;flex-direction:column;justify-content:space-between;transition:border-color .3s,background .3s}.dc:hover{border-color:var(--line2);background:var(--graphite)}
+.dc h4{font:500 28px/1.08 var(--display);font-stretch:112%;margin-top:22px;color:var(--ice)}.dc p{color:var(--fog);font-size:13px;line-height:1.6;margin-top:14px}.dc .rep{font:400 11px var(--mono);color:var(--steel);border-top:1px solid var(--line);padding-top:12px;margin-top:18px;display:flex;justify-content:space-between;gap:10px}.dc .rep b,.dc .rep a{color:var(--fog);font-weight:400}.dc .rep a:hover{color:var(--chrome)}
+.sheet{background:var(--carbon);border:1px solid var(--line);border-radius:24px;padding:clamp(28px,4vw,56px);margin:0 max(12px,1vw)}
+.bars{max-width:980px;margin:56px auto 0}
+.bar{display:grid;grid-template-columns:150px 1fr 100px;gap:18px;align-items:center;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}.bar span i{font-style:normal;color:var(--steel);font:400 11.5px var(--mono)}
+.bar .t{height:20px;width:0;transition:width 1.2s cubic-bezier(.2,.8,.2,1);background:linear-gradient(90deg,#70757e,var(--silver) 60%,#fff)}.bar .t.neg{background:var(--iron)}.bar .n{font:400 12.5px var(--mono);text-align:right}
+.cmp{display:grid;grid-template-columns:repeat(3,1fr);margin-top:56px}.cmp>div{padding:26px;border-right:1px solid var(--line)}.cmp>div:last-child{border-right:0}.cmp>div:first-child{background:var(--graphite)}
+.cmp h4{font:500 44px/1 var(--display);font-stretch:112%;margin:10px 0 8px}.cmp .k{border-top:1px solid var(--line);padding:12px 0}.cmp .k span{display:block;font:400 10px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--fog);margin-bottom:4px}.cmp .k b{font-weight:400;font-size:14px}.cmp>div:not(:first-child) h4{color:var(--steel)}
+.tline{display:grid;grid-template-columns:repeat(5,1fr);gap:24px;margin-top:56px;position:relative;padding-top:30px}.tline:before{content:'';position:absolute;top:4px;left:0;right:0;height:1px;background:var(--line2)}
+.tline>div{position:relative}.tline>div:before{content:'';position:absolute;top:-30px;left:0;width:7px;height:7px;background:var(--chrome)}.tline .ph{display:flex;justify-content:space-between;font:400 10px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--fog);margin-bottom:10px}.tline .ph b{color:var(--ice);font-weight:400}
+.tline p{font-size:13px;color:var(--fog);line-height:1.6}.tline p strong{color:var(--ice);font-weight:500}.tline a{color:var(--chrome)}
+.faq{margin-top:56px;border-top:1px solid var(--line)}.faq>div{display:grid;grid-template-columns:1fr 1.3fr;gap:40px;padding:26px 0;border-bottom:1px solid var(--line)}.faq h5{font:500 19px/1.35 var(--display);font-stretch:108%}.faq p{color:var(--fog);font-size:14px;line-height:1.7}.faq a{color:var(--chrome)}
+.follow{min-height:720px;display:flex;align-items:center;overflow:hidden}#rays{position:absolute;inset:0;width:100%;height:100%}
+.follow .wrap{position:relative;display:grid;grid-template-columns:1fr 2fr 1fr;align-items:end;gap:20px;width:100%}
+.follow h2{font:500 clamp(40px,6vw,84px)/1 var(--display);font-stretch:118%;text-align:center;color:var(--ice);letter-spacing:-.02em}
+.follow .side a{display:inline-block;margin-right:16px;font-size:13px}.follow .side p{font:400 12px var(--mono);color:var(--fog);margin-top:6px}
+.ca{display:inline-flex;align-items:center;gap:10px;border:1px solid var(--line2);padding:10px 14px;border-radius:8px;cursor:pointer;font:400 12px var(--mono);max-width:100%}.ca code{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:900px){.cols{grid-template-columns:1fr}.cols>div+div{border-left:0;border-top:1px solid var(--line);padding:16px 0 0}.stats{grid-template-columns:1fr 1fr}.feed{grid-template-columns:1fr}.bar{grid-template-columns:86px 1fr 74px;font-size:12.5px}.cmp{grid-template-columns:1fr}.cmp>div{border-right:0;border-bottom:1px solid var(--line)}.tline{grid-template-columns:1fr;padding-top:0}.tline:before,.tline>div:before{display:none}
+  .faq>div{grid-template-columns:1fr;gap:10px}.follow .wrap{grid-template-columns:1fr;text-align:center}.follow .side{text-align:center!important}.spread .disp{white-space:normal}}
+</style></head><body>
+<section id="top"><canvas id="field"></canvas><h1 class="hero-h">Every stock token<br><span class="g">needs a perp</span><br>next door.</h1><a class="cue" href="#thesis" aria-label="scroll">↓</a></section>
+
+<div class="over">
+<section id="thesis"><div class="wrap">
+  <div class="labels reveal"><span>why</span><i></i><span>a stock token</span><i></i><span>needs</span><i></i><span>derivatives</span></div>
+  <div class="spread reveal"><span class="disp">Spot.</span><span class="disp">Perp.</span><span class="disp">One venue.</span></div>
+  <p class="lead reveal">A tokenized stock on a chain with no derivatives can be bought, held and sold. That is all. Put it beside a perp market trading billions a day and it can be <b>hedged, levered, lent against its own funding and split into rates</b>. Elysium is Hyperliquid's L2, so that market is one hop away. DELTA is what gets built in the gap.</p>
+  <div class="frame ledger reveal"><div class="top"><span class="cap">● <span id="lsym">TSLA</span> · same share, two places</span><span class="yr" id="lpx">—</span></div>
+    <div class="cols"><div><div class="cap" style="margin-bottom:8px">held on a chain with no perps</div>
+      <div class="lrow"><span>hedge the price</span><span class="open">sell it</span></div><div class="lrow"><span>earn on it</span><span class="open">0.00%</span></div><div class="lrow"><span>provide liquidity</span><span class="open">carry the full stock risk</span></div><div class="lrow"><span>leverage</span><span class="open">none</span></div></div>
+    <div><div class="cap" style="margin-bottom:8px">held on elysium, through delta</div>
+      <div class="lrow"><span>hedge the price</span><span class="held" id="l1">—</span></div><div class="lrow"><span>earn on it</span><span class="held" id="l2">—</span></div><div class="lrow"><span>provide liquidity</span><span class="held" id="l3">—</span></div><div class="lrow"><span>leverage</span><span class="held" id="l4">—</span></div></div></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:12px;flex-wrap:wrap"><span class="cap" id="lnote">numbers from hyperliquid, refreshed every 3 seconds</span><button class="pbtn" id="lnext">next stock →</button></div></div>
+</div></section>
+
+<section id="live"><div class="wrap">
+  <div class="labels reveal"><span>the</span><i></i><span>book</span><i></i><span>right</span><i></i><span>now</span></div>
+  <div class="spread reveal"><span class="disp">Marked to</span><span class="disp">Hyperliquid.</span></div>
+  <p class="lead reveal">DELTA reads the oracle price, the mark price and the hourly funding of Hyperliquid's equity perps every three seconds. <b>Every pool, hedge, vault leg, rate and position on this site is priced off those three numbers.</b></p>
+  <div class="stats reveal"><div><span>equity markets</span><b id="s_m">—</b></div><div><span>value on delta</span><b class="g" id="s_tvl">—</b></div><div><span>hedged on hyperliquid</span><b id="s_h">—</b></div><div><span>volume</span><b id="s_v">—</b></div><div><span>protocol fees</span><b id="s_f">—</b></div></div>
+  <div class="feed reveal"><div class="frame"><div class="tw"><table><thead><tr><th>Market</th><th class="r">Oracle</th><th class="r">Perp mark</th><th class="r">Basis</th><th class="r">Funding APR</th><th class="r">HL open interest</th></tr></thead><tbody id="board"></tbody></table></div></div><div class="frame" id="acts" style="overflow:hidden"></div></div>
+</div></section>
+
+<section id="products"><div class="wrap">
+  <div class="labels reveal"><span>what</span><i></i><span>the gap</span><i></i><span>is</span><i></i><span>filled with</span></div>
+  <div class="mark reveal"><span id="bigmark"></span><h2>Four things a stock token can do once <b>a deep perp market</b> sits beside it, each one <b>live on this site</b>:</h2></div>
+  <div class="cards">
+    <div class="dc frame"><span class="cap">01 · hooks</span><div><h4>Pools that hedge themselves</h4><p>A hook on each stock/USDC pool sets the swap fee from the perp basis, then shorts the pool's stock on Hyperliquid after every trade. LPs keep fees and funding.</p></div><div class="rep"><b id="r1">—</b><a href="/hooks">open pools ↗</a></div></div>
+    <div class="dc frame"><span class="cap">02 · vault</span><div><h4>The basis trade in one share</h4><p>Long the stock, short the perp, collect what shorts are paid. Rebalanced hourly to the five highest-paying names. Deposits priced at net asset value.</p></div><div class="rep"><b id="r2">—</b><a href="/vault">open vault ↗</a></div></div>
+    <div class="dc frame"><span class="cap">03 · rates, spot</span><div><h4>fTokens</h4><p>A token that holds one market's funding stream. Starts at $1.00 and compounds at whatever the perp pays, hour by hour. Mint and redeem at the index.</p></div><div class="rep"><b id="r3">—</b><a href="/rates">mint ↗</a></div></div>
+    <div class="dc frame"><span class="cap">03 · rates, swaps</span><div><h4>Fixed for floating</h4><p>Lock a funding rate for 30 days. Pay fixed to be long the rate, receive fixed to be short it. Settles against Hyperliquid's realised funding.</p></div><div class="rep"><b id="r4">—</b><a href="/rates">trade rates ↗</a></div></div>
+    <div class="dc frame"><span class="cap">04 · positions</span><div><h4>Perps you can hand over</h4><p>A leveraged position minted as shares. Send it, sell a slice of it at any price, or redeem it for its equity. Funding and liquidation follow the token.</p></div><div class="rep"><b id="r5">—</b><a href="/positions">mint ↗</a></div></div>
+    <div class="dc frame"><span class="cap">open</span><div><h4>Read it yourself</h4><p>Every number above comes from a public JSON API with open CORS. Markets, pools, vault legs, funding indices and the order board, refreshed every three seconds.</p></div><div class="rep"><b>/api/markets</b><a href="/docs">docs ↗</a></div></div>
+  </div>
+</div></section>
+
+<section id="funding"><div class="sheet">
+  <div class="labels reveal"><span>what</span><i></i><span>shorts</span><i></i><span>are paid</span></div>
+  <h2 class="disp reveal" style="text-align:center">Funding is the yield.</h2>
+  <p class="lead reveal">When more traders want to be long a stock perp than short it, longs pay shorts every hour. Whoever holds the stock and shorts the perp collects that without taking the price. These are the live annualised rates the hook hedges, the vault and the fTokens are earning.</p>
+  <div class="bars reveal" id="bars"></div>
+</div></section>
+
+<section id="compare"><div class="wrap">
+  <div class="labels reveal"><span>one</span><i></i><span>share</span><i></i><span>three</span><i></i><span>homes</span></div>
+  <div class="spread reveal"><span class="disp">Same stock.</span><span class="disp">More to do.</span></div>
+  <p class="lead reveal">A token is only as useful as the market around it. <b>What can the holder do without leaving the venue?</b></p>
+  <div class="cmp frame reveal">
+    <div><span class="cap">stock token + delta</span><h4>Works</h4><span class="cap">spot and derivatives together</span><div class="k" style="margin-top:18px"><span>hedge</span><b>Perp short at Hyperliquid's mark, sized by the hook</b></div><div class="k"><span>yield</span><b>Swap fees plus hourly funding</b></div><div class="k"><span>rates</span><b>fTokens and 30-day swaps</b></div><div class="k"><span>leverage</span><b>Up to the perp's limit, as a transferable token</b></div></div>
+    <div><span class="cap">stock token alone</span><h4>Sits</h4><span class="cap">spot only</span><div class="k" style="margin-top:18px"><span>hedge</span><b>Sell the token</b></div><div class="k"><span>yield</span><b>Dividends, where the issuer passes them on</b></div><div class="k"><span>rates</span><b>None</b></div><div class="k"><span>leverage</span><b>Borrow elsewhere, if a lender lists it</b></div></div>
+    <div><span class="cap">perp alone</span><h4>Floats</h4><span class="cap">derivatives only</span><div class="k" style="margin-top:18px"><span>hedge</span><b>Nothing underneath to hedge</b></div><div class="k"><span>yield</span><b>Funding, with the full price risk</b></div><div class="k"><span>rates</span><b>Paid or received, never traded</b></div><div class="k"><span>leverage</span><b>Yes, bound to one account</b></div></div>
+  </div>
+</div></section>
+
+<section id="roadmap"><div class="wrap">
+  <div class="labels reveal"><span>from</span><i></i><span>ledger</span><i></i><span>to</span><i></i><span>contracts</span></div>
+  <div class="spread reveal"><span class="disp">The</span><span class="disp">roadmap.</span></div>
+  <div class="tline reveal">
+    <div><div class="ph"><b>phase 1</b><span>live</span></div><p><strong>The engine.</strong> Oracle, mark and funding for sixteen equity perps read from Hyperliquid every three seconds.</p></div>
+    <div><div class="ph"><b>phase 2</b><span>live</span></div><p><strong>Four products.</strong> <a href="/hooks">Hook pools</a>, the <a href="/vault">basis vault</a>, <a href="/rates">funding rates</a> and <a href="/positions">position tokens</a>, on one ledger.</p></div>
+    <div><div class="ph"><b>phase 3</b><span>now</span></div><p><strong>$DELTA.</strong> The token launches on Elysium and funds the contract work.</p></div>
+    <div><div class="ph"><b>phase 4</b><span>next</span></div><p><strong>Contracts.</strong> The hook on Uniswap v4 pools and the vault as an onchain share, with hedges placed on Hyperliquid.</p></div>
+    <div><div class="ph"><b>phase 5</b><span>next</span></div><p><strong>Options on funding.</strong> Caps and floors on the rate, settled against the same index the fTokens use.</p></div>
+  </div>
+  <div class="rowc reveal" style="margin-top:46px"><a class="pbtn" href="/docs">read the docs ↗</a><a class="pbtn" href="/hooks">open the pools ↗</a><a class="pbtn" href="/vault">open the vault ↗</a></div>
+</div></section>
+
+<section id="faq"><div class="wrap">
+  <div class="labels reveal"><span>things</span><i></i><span>people</span><i></i><span>keep</span><i></i><span>asking</span></div>
+  <div class="spread reveal"><span class="disp">Questions.</span><span class="disp">Answers.</span></div>
+  <div class="faq">
+    <div class="reveal"><h5>Where do the prices and funding rates come from?</h5><p>From Hyperliquid's public info API, for the equity perps listed there: TSLA, NVDA, AAPL, MSFT, GOOGL, AMZN, META, HOOD, COIN, PLTR, AMD, MU, INTC, MSTR, CRCL and NFLX. DELTA reads three numbers per market every three seconds. The oracle price is the stock's spot price, the mark price is where the perp trades, and funding is the hourly rate longs pay shorts. The seven-day rate on the funding board is the average of Hyperliquid's own funding history.</p></div>
+    <div class="reveal"><h5>What exactly does the hook do?</h5><p>Three things. Before a swap it sets the fee: 5 basis points plus the distance between the perp's mark and the stock's oracle price, capped at 100. After the swap it reads how much stock the pool holds and resizes a perp short to match, at Hyperliquid's mark, paying Hyperliquid's taker fee of 4.5 basis points on the change. Between swaps the short collects or pays funding into the pool. The <a href="/hooks">hooks page</a> shows all three numbers for every pool.</p></div>
+    <div class="reveal"><h5>What does a liquidity provider end up holding?</h5><p>A share of the pool's stock, its USDC and its hedge account. Because the hedge is the same size as the stock, a rise or fall in the share price largely cancels. What moves the share value is swap fees coming in, funding on the hedge, hedge trading costs, and what arbitrageurs take when the price moves between hedges. One tenth of swap fees goes to the protocol.</p></div>
+    <div class="reveal"><h5>What does the vault earn, and what can it lose?</h5><p>It holds stock and shorts the same number of perps. It earns the funding paid to shorts. It loses when funding turns negative before the next hourly rebalance, when the perp's premium over spot widens while the position is open, and on trading costs each time it rebalances. It never holds a name whose one-hour average funding is negative. The <a href="/vault">vault page</a> splits the result into funding, basis and costs.</p></div>
+    <div class="reveal"><h5>What is an fToken?</h5><p>A claim on one market's funding index. The index starts at 1.000000 and is multiplied by one plus the funding rate, pro rata, every time DELTA reads Hyperliquid. Mint at the index, redeem at the index, 5 basis points each way. If funding is positive it grows. If funding is negative it shrinks.</p></div>
+    <div class="reveal"><h5>How does a rate swap settle?</h5><p>You choose a notional and a side. The payer of fixed owes the locked annual rate on the notional for the time elapsed and is owed the funding Hyperliquid actually paid over that time. The receiver is the mirror. The open swap is also marked against the current one-hour average rate for the days remaining. It closes after 30 days, when you close it, or when losses reach three quarters of the margin.</p></div>
+    <div class="reveal"><h5>What happens to a position token at liquidation?</h5><p>A position is liquidated when its equity falls to the maintenance margin, which is half the initial margin at the market's maximum leverage. A fee of 0.5% of notional is taken, open listings are cancelled, and whatever equity is left is paid to every holder in proportion to their shares.</p></div>
+    <div class="reveal"><h5>Where do my funds sit?</h5><p>In your wallet. DELTA does not take deposits: connecting reads your address, nothing is transferred and no approval is requested. Each address opens with 10,000 USDC on the DELTA ledger, and every swap, hedge, funding payment and fee is booked on that ledger at Hyperliquid's live prices.</p></div>
+    <div class="reveal"><h5>What is $DELTA?</h5><p>The protocol's token on Elysium. Its contract address appears at the bottom of this page when it launches. Protocol fees are counted live in the figures above: one tenth of hook swap fees, plus mint, swap, trading and listing fees.</p></div>
+  </div>
+</div></section>
+
+<section class="follow"><canvas id="rays"></canvas><div class="wrap">
+  <div class="side"><div class="cap" style="margin-bottom:8px">follow</div><span id="soc"></span><p>Derivatives for tokenized equities</p></div>
+  <div style="text-align:center"><div class="cap" style="margin-bottom:14px">● <span id="fH">…</span> markets live from hyperliquid</div><h2>Put the perp next door</h2><div class="rowc" style="margin-top:26px"><a class="pbtn" href="/hooks">open the app ↗</a><div class="ca" id="ca"></div></div></div>
+  <div class="side" style="text-align:right"><div class="cap" style="margin-bottom:8px">built for</div><p>Elysium · chain 99901. Prices, marks and funding from Hyperliquid.</p></div>
+</div></section>
+</div>
+
+<script src="/common.js"></script>
+<script>
+const LANDING = [['/#thesis', 'Thesis'], ['/#live', 'Live'], ['/#products', 'Products'], ['/#roadmap', 'Roadmap'], ['/hooks', 'Hooks'], ['/vault', 'Vault'], ['/rates', 'Rates'], ['/positions', 'Positions']];
+const nav = chrome('/', LANDING); $('bigmark').innerHTML = LOGO;
+$('soc').innerHTML = (X_URL ? `<a href="${X_URL}" target="_blank" rel="noopener">X</a>` : '') + (GH_URL ? `<a href="${GH_URL}" target="_blank" rel="noopener">GitHub</a>` : '') + '<a href="/docs">Docs</a>';
+const io = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); if (e.target.id === 'bars') barsIn = true, bars(); } }), { threshold: 0.12 }); document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
+const secs = ['thesis', 'live', 'products', 'roadmap'];
+addEventListener('scroll', () => { let cur = ''; for (const s of secs) if ($(s).getBoundingClientRect().top <= innerHeight * 0.35) cur = s; nav.querySelectorAll('nav a').forEach((a) => a.classList.toggle('on', a.getAttribute('href') === '/#' + cur)); $('top').style.opacity = Math.max(0, 1 - scrollY / (innerHeight * 0.9)); }, { passive: true });
+
+// hero: a drifting field of silver grain that gathers along a delta. The left half is dense, the right half is only an edge.
+const cv0 = $('field'), g = cv0.getContext('2d'); let W, H, dpr = Math.min(2, devicePixelRatio || 1), flash = 0;
+const fit = () => { W = cv0.offsetWidth; H = cv0.offsetHeight; cv0.width = W * dpr; cv0.height = H * dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0); }; fit(); addEventListener('resize', fit);
+const P = new Uint8Array(512); for (let i = 0; i < 256; i++) P[i] = i; for (let i = 255; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; [P[i], P[j]] = [P[j], P[i]]; } for (let i = 0; i < 256; i++) P[i + 256] = P[i];
+const fade = (t) => t * t * (3 - 2 * t), lerp = (a, b, t) => a + (b - a) * t, hv = (x, y) => P[P[x & 255] + (y & 255)] / 255;
+const noise = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi; return lerp(lerp(hv(xi, yi), hv(xi + 1, yi), fade(xf)), lerp(hv(xi, yi + 1), hv(xi + 1, yi + 1), fade(xf)), fade(yf)); };
+const seg = (px, py, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))); return Math.hypot(px - ax - t * dx, py - ay - t * dy); };
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches, t0 = performance.now(), STEP = 5;
+(function draw(now) { const t = still ? 0 : (now - t0) / 1000; g.clearRect(0, 0, W, H); flash *= 0.96;
+  const S = Math.min(H * 0.86, W * 0.9), ax = W / 2, ay = H / 2 - S * 0.46, by = H / 2 + S * 0.44, hw = S * 0.52, band = S * 0.035;
+  if (scrollY < innerHeight) for (let y = 0; y < H; y += STEP) for (let x = 0; x < W; x += STEP) {
+    const e = Math.min(seg(x, y, ax, ay, ax - hw, by), seg(x, y, ax, ay, ax + hw, by), seg(x, y, ax - hw, by, ax + hw, by)), edge = Math.max(0, 1 - e / band);
+    const inside = y > ay && y < by && Math.abs(x - ax) < hw * (y - ay) / (by - ay), left = inside && x < ax;
+    const nz = noise(x / 250 + t * 0.04, y / 250 - t * 0.025) * 0.75 + noise(x / 70 - t * 0.06, y / 70) * 0.25;
+    const d = nz - 0.62 + edge * 0.34 + (left ? 0.09 : 0) - (inside && !left ? 0.05 : 0);
+    const r = ((Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1 + 1) % 1;
+    if (d > 0 && r < Math.min(0.92, d * 9)) { const v = 150 + Math.round(r * 105); g.fillStyle = 'rgb(' + v + ',' + (v + 3) + ',' + (v + 8) + ')'; g.globalAlpha = Math.min(1, 0.4 + r * 0.45 + edge * 0.15 + flash * 0.35); g.fillRect(x + (r - 0.5) * 4, y + (((r * 7) % 1) - 0.5) * 4, 1.8, 1.8); } }
+  g.globalAlpha = 1; if (!still) requestAnimationFrame(draw); })(t0);
+
+// live data
+let MK = [], PL = [], VT = null, li = 0, barsIn = false;
+function ledger() { if (!MK.length) return; const m = MK[li % MK.length], p = PL.find((x) => x.sym === m.sym);
+  $('lsym').textContent = m.sym; $('lpx').textContent = usd(m.oracle, 2);
+  $('l1').textContent = 'short the perp at ' + usd(m.mark, 2); $('l2').textContent = pct(m.apr, 2) + ' a year in funding';
+  $('l3').textContent = p ? 'hedged pool · fee ' + (p.fee * 1e4).toFixed(1) + ' bps' : 'hedged pool'; $('l4').textContent = 'up to ' + m.maxLev + 'x, as a token'; }
+$('lnext').onclick = () => { li++; ledger(); };
+function bars() { if (!MK.length || !barsIn) return; const s = MK.slice().sort((a, b) => b.apr - a.apr), mx = Math.max(...s.map((m) => Math.abs(m.apr)), 0.01);
+  $('bars').innerHTML = s.map((m) => `<div class="bar"><span>${m.sym} <i>${usd(m.oracle, 2)}</i></span><div class="t ${m.apr < 0 ? 'neg' : ''}" style="width:${Math.max(0.6, Math.abs(m.apr) / mx * 100)}%"></div><span class="n">${m.apr > 0 ? '+' : ''}${pct(m.apr, 2)}</span></div>`).join('') + '<p class="cap" style="margin-top:18px;line-height:1.7;letter-spacing:.08em;text-transform:none">Hourly funding on Hyperliquid, multiplied by 8,760. Positive means shorts are paid. Rates change every hour and can turn negative.</p>'; }
+async function load() { const [m, p, v, s, f] = await Promise.all([api('/api/markets'), api('/api/pools'), api('/api/vault'), api('/api/stats'), api('/api/feed')]); if (m.error || !m.length) return;
+  if (MK.length && m[0].mark !== MK[0].mark) flash = 1; MK = m; PL = p.error ? [] : p; VT = v; ledger(); bars();
+  $('s_m').textContent = $('fH').textContent = s.markets; $('s_tvl').textContent = usd(s.tvl); $('s_h').textContent = usd(s.hedged); $('s_v').textContent = usd(s.volume); $('s_f').textContent = usd(s.fees, 2);
+  $('board').innerHTML = MK.slice(0, 9).map((x) => `<tr><td><span class="sym">${x.sym}</span></td><td class="r">${usd(x.oracle, 2)}</td><td class="r">${usd(x.mark, 2)}</td><td class="r">${sgn(x.basisBps, (b) => b.toFixed(1) + ' bps')}</td><td class="r">${sgn(x.apr, (a) => pct(a, 2))}</td><td class="r">${usd(x.oi)}</td></tr>`).join('');
+  $('acts').innerHTML = (f.error ? [] : f).slice(0, 8).map((e) => `<div class="blk"><span>${ago(e.t)}</span><span><b>${esc(e.sym || 'vault')}</b> ${esc(e.text)}</span><span>${usd(e.usd, 0)}</span></div>`).join('') || '<div class="blk"><span></span><span>Activity appears here as it happens.</span><span></span></div>';
+  $('r1').textContent = usd(s.poolTvl) + ' in pools'; $('r2').textContent = v.error ? '' : pct(v.apr, 1) + ' funding APR'; $('r3').textContent = usd(s.fTvl, 0) + ' minted'; $('r4').textContent = usd(s.swapNotional, 0) + ' notional'; $('r5').textContent = s.positions + ' open';
+  const c = DW.cfg, ca = $('ca'); if (c) { ca.innerHTML = `<span class="cap">$DELTA</span><code>${c.mint || 'contract address at launch'}</code>`; ca.onclick = () => c.mint && copy(c.mint); } }
+load(); setInterval(load, 3000);
+
+const rc = $('rays'), rg = rc.getContext('2d'), rays = Array.from({ length: 22 }, (_, i) => ({ a: (i / 22) * Math.PI * 2 + Math.random() * 0.2, r0: 0.28 + Math.random() * 0.12, len: 0.18 + Math.random() * 0.25 }));
+(function ray(now) { const w = rc.width = rc.offsetWidth, h = rc.height = rc.offsetHeight, x0 = w / 2, y0 = h / 2, R = Math.max(w, h), t = still ? 0 : now / 9000; rg.strokeStyle = 'rgba(210,214,220,.5)'; rg.lineWidth = 1.2;
+  for (const r of rays) { const a = r.a + t * 0.15; rg.beginPath(); rg.moveTo(x0 + Math.cos(a) * R * r.r0, y0 + Math.sin(a) * R * r.r0 * 0.7); rg.lineTo(x0 + Math.cos(a) * R * (r.r0 + r.len), y0 + Math.sin(a) * R * (r.r0 + r.len) * 0.7); rg.stroke(); }
+  if (!still) setTimeout(() => requestAnimationFrame(ray), 60); })(0);
+</script></body></html>

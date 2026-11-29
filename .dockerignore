@@ -1,0 +1,7 @@
+node_modules
+.git
+data.json
+*.dev.json
+brand
+_studio
+test

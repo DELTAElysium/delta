@@ -1,0 +1,7 @@
+node_modules
+data.json
+data.json.tmp
+*.dev.json
+.env
+brand
+_studio
