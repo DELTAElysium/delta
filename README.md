@@ -1,6 +1,6 @@
 # DELTA
 
-https://deltaelysium.xyz
+https://deltaelysium.xyz · https://x.com/DELTAOnElysium
 
 The derivatives layer for tokenized equities on Elysium. Four products on one ledger, all marked to Hyperliquid's equity perps (oracle price, mark price, hourly funding, read every three seconds).
 

@@ -10,7 +10,7 @@ const PORT = +(process.env.PORT || 8344);
 const ROOT = path.join(__dirname, '..', 'client');
 const DATA_PATH = process.env.DATA_PATH || path.join(__dirname, '..', 'data.json');
 const DELTA_MINT = /^0x[a-fA-F0-9]{40}$/.test(process.env.DELTA_MINT || '') ? process.env.DELTA_MINT : '';
-const X_URL = /^https:\/\/(x|twitter)\.com\/[A-Za-z0-9_]{1,15}$/.test(process.env.X_URL || '') ? process.env.X_URL : '';
+const X_URL = /^https:\/\/(x|twitter)\.com\/[A-Za-z0-9_]{1,15}$/.test(process.env.X_URL || '') ? process.env.X_URL : 'https://x.com/DELTAOnElysium';
 const GH_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(process.env.GH_URL || '') ? process.env.GH_URL : 'https://github.com/DELTAElysium/delta';
 const CHAIN = { name: 'Elysium', chainId: +(process.env.CHAIN_ID || 99901), rpc: process.env.RPC_URL || 'https://rpc.elysium.kinetiq.xyz', explorer: process.env.EXPLORER || 'https://elysium.kinetiq.xyz/explorer', currency: 'HYPE' };
 const HL = process.env.HL_URL || 'https://api.hyperliquid.xyz/info', HL_DEX = process.env.HL_DEX || 'xyz';
