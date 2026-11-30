@@ -161,3 +161,38 @@ test('no action creates money: total wealth only falls by fees and costs', () =>
   s.eng.swap(A, 'TSLA', 'buy', 2000); s.eng.addLiquidity(A, 'NVDA', 1500); s.eng.vaultDeposit(B, 3000); s.eng.fBuy(B, 'TSLA', 500); s.eng.posOpen(A, 'AAPL', 'short', 3000, 3);
   const after = w0(); assert.ok(after <= start + 1e-6 && after > start - 12, `${start} -> ${after}`);
 });
+
+test('a cap pays what funding runs above the strike, a floor what it runs below', () => {
+  const s = boot([{ sym: 'TSLA', oracle: 400, mark: 400, funding: 0.0001, maxLev: 20 }]); const apr = 0.0001 * 8760;
+  const c = s.eng.optBuy(A, 'TSLA', 'cap', 10000, 50), f = s.eng.optBuy(B, 'TSLA', 'floor', 10000, 50); assert.ok(c.ok && f.ok);
+  near(s.eng.account(A).usdc, 10000 - c.option.premium); assert.ok(c.option.premium > f.option.premium, 'the cap is in the money, the floor is not');
+  for (let i = 0; i < 288; i++) s.feed({}, 300);
+  const va = s.eng.account(A).options[0], vb = s.eng.account(B).options[0], yr = 86400 / (365 * 86400);
+  near(va.value, 10000 * (apr - 0.5) * yr, 1e-3); assert.equal(vb.value, 0); near(va.avg, apr, 1e-3);
+});
+
+test('put-call parity holds and a far strike costs less', () => {
+  const s = boot([{ sym: 'TSLA', oracle: 400, mark: 400, funding: 0.0001, maxLev: 20 }]); const m = s.eng.M('TSLA'), F = s.eng.twap(m), T = C.OPT_TENOR_DAYS / 365, sp = 1 + C.OPT_SPREAD;
+  for (const k of [0.2, F, 1.6]) near(s.eng.optQuote(m, 'cap', k, 1e4) - s.eng.optQuote(m, 'floor', k, 1e4), (F - k) * 1e4 * T * sp, 1e-4);
+  assert.ok(s.eng.optQuote(m, 'cap', 1.6, 1e4) < s.eng.optQuote(m, 'cap', F, 1e4)); assert.ok(s.eng.optQuote(m, 'floor', 0.2, 1e4) < s.eng.optQuote(m, 'floor', F, 1e4));
+});
+
+test('an option can be exercised early, expires after 7 days and never costs more than its premium', () => {
+  const s = boot([{ sym: 'TSLA', oracle: 400, mark: 400, funding: 0.0002, maxLev: 20 }]); const c = s.eng.optBuy(A, 'TSLA', 'cap', 20000, 100), f = s.eng.optBuy(B, 'TSLA', 'floor', 20000, 100);
+  s.feed({}, 300); s.feed({}, 300); const u0 = s.eng.account(A).usdc, r = s.eng.optClose(A, c.option.id); assert.ok(r.usdc > 0); near(s.eng.account(A).usdc, u0 + r.usdc); assert.ok(s.eng.optClose(A, c.option.id).error);
+  s.adv(8 * 86400); s.feed({}, 1); assert.equal(s.eng.account(B).options.length, 0); near(s.eng.account(B).usdc, 10000 - f.option.premium, 1e-9);
+});
+
+test('option input is validated', () => {
+  const { eng } = boot(); assert.ok(eng.optBuy(A, 'ZZZ', 'cap', 1000, 10).error); assert.ok(eng.optBuy(A, 'TSLA', 'cap', 0, 10).error); assert.ok(eng.optBuy(A, 'TSLA', 'cap', 1000, 'x').error);
+  assert.ok(eng.optBuy(A, 'TSLA', 'cap', 1000, 99999).error); assert.ok(eng.optBuy(A, 'TSLA', 'cap', 1e12, 50).error); assert.ok(eng.optClose(A, 'nope').error);
+  const o = eng.optBuy(A, 'TSLA', 'cap', 1000, 500); assert.ok(o.ok); assert.ok(eng.optClose(A, o.option.id).error, 'nothing to exercise'); assert.equal(eng.account(A).options.length, 1);
+});
+
+test('a gap in the price feed does not move swaps or options: the fixed leg runs on accrued time', () => {
+  const s = boot([{ sym: 'TSLA', oracle: 400, mark: 400, funding: 0.0001, maxLev: 20 }]); const apr = 0.0001 * 8760;
+  s.eng.swapOpen(A, 'TSLA', 'receive', 10000); s.eng.optBuy(B, 'TSLA', 'floor', 10000, apr * 100);
+  s.adv(3 * 86400); s.feed({}, 1);
+  const sw = s.eng.account(A).swaps[0], op = s.eng.account(B).options[0];
+  assert.ok(Math.abs(sw.carry) < 0.01, 'carry ' + sw.carry); assert.ok(op.value < 0.01, 'floor ' + op.value);
+});

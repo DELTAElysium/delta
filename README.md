@@ -8,14 +8,14 @@ The derivatives layer for tokenized equities on Elysium. Four products on one le
 | --- | --- |
 | **Hooks** `/hooks` | Stock/USDC pools with one hook: the fee is set from the perp basis before a swap, and the pool's stock is shorted on Hyperliquid after it. |
 | **Basis vault** `/vault` | Long the stock, short the perp, collect funding. Rebalanced hourly to the five highest-paying names. |
-| **Funding rates** `/rates` | fTokens that compound a market's funding, and 30-day fixed-for-floating swaps on the rate. |
+| **Funding rates** `/rates` | fTokens that compound a market's funding, 30-day fixed-for-floating swaps on the rate, and 7-day caps and floors (options) on it. |
 | **Position tokens** `/positions` | A leveraged perp position minted as shares: transfer, sell or redeem. |
 
 ## Run
 
 ```
 node server/index.js        # http://localhost:8344
-npm test                    # 24 engine tests
+npm test                    # 29 engine tests
 ```
 
 No dependencies. Node 20 or newer.

@@ -20,10 +20,11 @@ const C = {
   VAULT_TOP: 5, VAULT_CAP: 0.35, VAULT_REBALANCE_MS: 3600e3,
   FTOKEN_FEE: 0.0005,
   SWAP_TENOR_DAYS: 30, SWAP_SPREAD: 0.0025, SWAP_FEE: 0.0002, SWAP_MIN_MARGIN: 0.05, SWAP_LIQ: 0.25,
+  OPT_TENOR_DAYS: 7, OPT_SPREAD: 0.1, OPT_MIN_VOL: 0.25,
   POS_FEE: 0.0006, POS_LIQ_FEE: 0.005, ORDER_FEE: 0.003,
   MAX_DT: 300,               // seconds of accrual applied per mark at most
 };
-const YEAR_MS = 365 * 864e5, HOURS = 8760;
+const YEAR_MS = 365 * 864e5, YEAR_S = 365 * 86400, HOURS = 8760;
 const PROTOCOL = 'protocol';
 const isWallet = (s) => typeof s === 'string' && /^0x[a-fA-F0-9]{40}$/.test(s);
 const lc = (s) => String(s).toLowerCase();
@@ -35,7 +36,7 @@ function createEngine(db, opt = {}) {
   const clock = opt.now || Date.now;
   db.wallets = db.wallets || {}; db.mkt = db.mkt || {}; db.pools = db.pools || {};
   db.vault = db.vault || { shares: 0, holders: {}, cash: 0, legs: {}, nav: [], lastReb: 0, stat: { funding: 0, basis: 0, costs: 0 } };
-  db.fsupply = db.fsupply || {}; db.swaps = db.swaps || []; db.pos = db.pos || []; db.orders = db.orders || [];
+  db.fsupply = db.fsupply || {}; db.swaps = db.swaps || []; db.opts = db.opts || []; db.pos = db.pos || []; db.orders = db.orders || [];
   db.feed = db.feed || []; db.fees = db.fees || 0; db.house = db.house || 0; db.volume = db.volume || 0; db.seq = db.seq || 0;
   db.genesis = db.genesis || clock();
 
@@ -55,7 +56,7 @@ function createEngine(db, opt = {}) {
       let m = M(r.sym);
       if (!m) { m = db.mkt[r.sym] = { sym: r.sym, oracle: r.oracle, mark: r.mark, funding: r.funding || 0, cumRate: 0, cumFU: 0, fIdx: 1, rates: [], ts: now, lastSample: 0 }; }
       const dt = clamp(0, C.MAX_DT, (now - m.ts) / 1000), dRate = m.funding * dt / 3600, dFU = m.mark * dRate, dMark = r.mark - m.mark, dOracle = r.oracle - m.oracle;
-      m.cumRate += dRate; m.cumFU += dFU; m.fIdx *= 1 + dRate;
+      m.cumRate += dRate; m.cumFU += dFU; m.fIdx *= 1 + dRate; m.acc = (m.acc || 0) + dt;
       const p = db.pools[r.sym];
       if (p && p.hq) { const pnl = p.hq * dMark, fund = -p.hq * dFU; p.hedgeCash += pnl + fund; p.stat.hedgePnl += pnl; p.stat.funding += fund; }
       const leg = db.vault.legs[r.sym];
@@ -190,8 +191,8 @@ function createEngine(db, opt = {}) {
   // Rate swap: pay a fixed annual rate and receive the floating funding (or the reverse) on a notional, for 30 days.
   const swapQuote = (m, side) => twap(m) + (side === 'pay' ? C.SWAP_SPREAD : -C.SWAP_SPREAD);
   function swapValue(s) {
-    const m = M(s.sym), tenor = C.SWAP_TENOR_DAYS / 365, el = Math.min(tenor, (clock() - s.ts) / YEAR_MS), sign = s.side === 'pay' ? 1 : -1;
-    const carry = sign * s.notional * ((m.cumRate - s.snap) - s.fixed * el), mtm = sign * s.notional * (twap(m) - s.fixed) * (tenor - el);
+    const m = M(s.sym), tenor = C.SWAP_TENOR_DAYS / 365, el = Math.min(tenor, (clock() - s.ts) / YEAR_MS), acc = s.acc == null ? el : Math.min(tenor, ((m.acc || 0) - s.acc) / YEAR_S), sign = s.side === 'pay' ? 1 : -1;
+    const carry = sign * s.notional * ((m.cumRate - s.snap) - s.fixed * acc), mtm = sign * s.notional * (twap(m) - s.fixed) * (tenor - el);
     return { carry, mtm, pnl: carry + mtm, equity: s.margin + carry + mtm, elapsed: el, tenor, expired: el >= tenor };
   }
   function swapOpen(wallet, sym, side, notional, margin) {
@@ -199,7 +200,7 @@ function createEngine(db, opt = {}) {
     const w = W(wallet), n = pos(notional); if (!n) return err('enter a notional'); const mg = Math.max(pos(margin), n * C.SWAP_MIN_MARGIN), fee = n * C.SWAP_FEE;
     if (w.usdc < mg + fee) return err(`needs ${(mg + fee).toFixed(2)} USDC of margin and fee`);
     w.usdc -= mg + fee; db.fees += fee; db.volume += n;
-    const s = { id: id('s'), wallet: lc(wallet), sym, side, notional: n, fixed: swapQuote(m, side), margin: mg, snap: m.cumRate, ts: clock() }; db.swaps.push(s);
+    const s = { id: id('s'), wallet: lc(wallet), sym, side, notional: n, fixed: swapQuote(m, side), margin: mg, snap: m.cumRate, acc: m.acc || 0, ts: clock() }; db.swaps.push(s);
     say('rate', sym, `${side} fixed ${(s.fixed * 100).toFixed(2)}% on ${sym} funding`, n); return { ok: true, swap: s };
   }
   function swapSettle(s, why) {
@@ -207,6 +208,27 @@ function createEngine(db, opt = {}) {
     W(s.wallet).usdc += pay; db.house -= pay - s.margin; say('rate', s.sym, `${why} swap on ${s.sym} funding`, s.notional); return { ok: true, usdc: pay, pnl: pay - s.margin };
   }
   function swapClose(wallet, sid) { const s = db.swaps.find((x) => x.id === sid && x.wallet === lc(wallet)); return s ? swapSettle(s, 'closed') : err('no such swap'); }
+
+  // Rate options. A cap pays when funding, averaged over the 7-day term, runs above the strike. A floor pays when it runs below.
+  // payoff = notional x max(0, +/-(funding accrued - strike x time)). The buyer pays a premium up front and can lose no more than that.
+  const N01 = (x) => Math.exp(-x * x / 2) / Math.sqrt(2 * Math.PI);
+  const CDF = (x) => { const t = 1 / (1 + 0.2316419 * Math.abs(x)), p = 1 - N01(x) * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429)))); return x >= 0 ? p : 1 - p; };
+  // how far the 7-day average rate is expected to land from today's: the spread of the last day's funding, damped by the averaging window
+  function optVol(m) { const s = m.rates.slice(-1440).map((x) => x[1] * HOURS); if (s.length < 30) return C.OPT_MIN_VOL; const mean = s.reduce((a, x) => a + x, 0) / s.length, sd = Math.sqrt(s.reduce((a, x) => a + (x - mean) ** 2, 0) / s.length); return Math.max(C.OPT_MIN_VOL, sd / Math.sqrt(C.OPT_TENOR_DAYS)); }
+  // normal (Bachelier) model on the average rate, plus the protocol's spread
+  function optQuote(m, kind, strike, notional) { const T = C.OPT_TENOR_DAYS / 365, F = twap(m), sd = optVol(m), d = (F - strike) / sd, call = (F - strike) * CDF(d) + sd * N01(d), v = kind === 'floor' ? call - (F - strike) : call; return Math.max(0, v) * notional * T * (1 + C.OPT_SPREAD); }
+  function optValue(o) { const m = M(o.sym), T = C.OPT_TENOR_DAYS / 365, el = Math.min(T, (clock() - o.ts) / YEAR_MS), acc = Math.min(T, ((m.acc || 0) - o.acc) / YEAR_S), diff = (m.cumRate - o.snap) - o.strike * acc;
+    return { value: o.notional * Math.max(0, o.kind === 'cap' ? diff : -diff), elapsed: el, tenor: T, expired: el >= T, avg: acc > 0 ? (m.cumRate - o.snap) / acc : twap(m) }; }
+  function optBuy(wallet, sym, kind, notional, strikePct) {
+    const m = M(sym); if (!m) return err('no such market'); kind = kind === 'floor' ? 'floor' : 'cap'; const w = W(wallet), n = pos(notional), k = +strikePct / 100;
+    if (!n) return err('enter a notional'); if (!isFinite(k) || Math.abs(k) > 10) return err('strike must be between -1000% and 1000%');
+    const prem = optQuote(m, kind, k, n); if (prem < 0.01) return err('that strike is too far away to price'); if (w.usdc < prem) return err(`the premium is ${prem.toFixed(2)} USDC`);
+    w.usdc -= prem; db.house += prem; db.fees += prem * C.OPT_SPREAD / (1 + C.OPT_SPREAD); db.volume += n;
+    const o = { id: id('c'), wallet: lc(wallet), sym, kind, notional: n, strike: k, premium: prem, snap: m.cumRate, acc: m.acc || 0, ts: clock() }; db.opts.push(o);
+    say('rate', sym, `bought a ${kind} at ${(k * 100).toFixed(1)}% on ${sym} funding`, n); return { ok: true, option: o };
+  }
+  function optSettle(o, why) { const v = optValue(o), i = db.opts.indexOf(o); if (i >= 0) db.opts.splice(i, 1); W(o.wallet).usdc += v.value; db.house -= v.value; say('rate', o.sym, `${why} ${o.kind} on ${o.sym} funding`, o.notional); return { ok: true, usdc: v.value, pnl: v.value - o.premium }; }
+  function optClose(wallet, oid) { const o = db.opts.find((x) => x.id === oid && x.wallet === lc(wallet)); if (!o) return err('no such option'); return optValue(o).value > 0 ? optSettle(o, 'exercised') : err('nothing has built up to exercise yet; it settles by itself on day 7'); }
 
   // ---------------------------------------------------------------- 4. tokenized perp positions
   // A position is minted with one share per USDC of margin. Shares are fungible within a position.
@@ -262,12 +284,13 @@ function createEngine(db, opt = {}) {
     else if (V.shares && now - V.lastReb >= C.VAULT_REBALANCE_MS) vaultRebalance(false);
     if (V.shares && (!V.nav.length || now - V.nav[V.nav.length - 1][0] >= 60e3)) { V.nav.push([now, vaultNps()]); if (V.nav.length > 10080) V.nav.shift(); }
     for (const p of db.pos.slice()) { if (p.shares < 1e-9) continue; const v = posValue(p); if (v.equity <= v.maint) posLiquidate(p); }
+    for (const o of db.opts.slice()) if (optValue(o).expired) optSettle(o, 'expired');
     for (const s of db.swaps.slice()) { const v = swapValue(s); if (v.expired) swapSettle(s, 'matured'); else if (v.equity <= s.margin * C.SWAP_LIQ) swapSettle(s, 'liquidated'); }
   }
 
   // ---------------------------------------------------------------- views
   function markets() { return Object.values(db.mkt).map((m) => ({ sym: m.sym, oracle: m.oracle, mark: m.mark, basisBps: basis(m) * 1e4, funding: m.funding, apr: m.funding * HOURS, twapApr: twap(m), apr7: m.apr7 == null ? null : m.apr7, change: m.prev ? (m.oracle / m.prev - 1) * 100 : 0,
-    maxLev: m.maxLev, vol24: m.vol24, oi: m.oi, fIdx: m.fIdx, fSupply: db.fsupply[m.sym] || 0, payFixed: swapQuote(m, 'pay'), receiveFixed: swapQuote(m, 'receive') })).sort((a, b) => STOCKS.indexOf(a.sym) - STOCKS.indexOf(b.sym)); }
+    maxLev: m.maxLev, vol24: m.vol24, oi: m.oi, fIdx: m.fIdx, fSupply: db.fsupply[m.sym] || 0, optVol: optVol(m), payFixed: swapQuote(m, 'pay'), receiveFixed: swapQuote(m, 'receive') })).sort((a, b) => STOCKS.indexOf(a.sym) - STOCKS.indexOf(b.sym)); }
   function account(addr) {
     const a = lc(addr), w = W(a), out = { wallet: a, usdc: w.usdc, stocks: [], ftokens: [], lps: [], swaps: [], positions: [], orders: [] }; let eq = w.usdc;
     for (const [s, q] of Object.entries(w.stock)) { const v = q * M(s).oracle; out.stocks.push({ sym: s, qty: q, usd: v }); eq += v; }
@@ -275,6 +298,7 @@ function createEngine(db, opt = {}) {
     for (const p of Object.values(db.pools)) { const sh = p.lp[a]; if (sh) { const v = sh * poolNav(p, M(p.sym)) / p.shares; out.lps.push({ sym: p.sym, shares: sh, usd: v }); eq += v; } }
     const vs = V.holders[a] || 0; out.vault = { shares: vs, usd: vs * vaultNps() }; eq += out.vault.usd;
     for (const s of db.swaps) if (s.wallet === a) { const v = swapValue(s); out.swaps.push({ ...s, ...v }); eq += Math.max(0, v.equity); }
+    out.options = []; for (const o of db.opts) if (o.wallet === a) { const v = optValue(o); out.options.push({ ...o, ...v }); eq += v.value; }
     for (const p of db.pos) { const sh = p.holders[a]; if (sh) { const v = posView(p); out.positions.push({ ...v, held: sh, usd: sh * v.price }); eq += sh * v.price; } }
     for (const o of db.orders) if (o.seller === a) { const p = posGet(o.pos), v = posView(p); out.orders.push({ ...o, ticker: p.ticker, value: v.price }); eq += o.shares * v.price; }
     out.equity = eq; out.pnl = eq - C.SEED_USDC; return out;
@@ -283,12 +307,13 @@ function createEngine(db, opt = {}) {
     const pools = Object.values(db.pools).map(poolView), poolTvl = pools.reduce((a, p) => a + p.tvl, 0), hedged = pools.reduce((a, p) => a + p.hedgeUsd, 0) + Object.entries(V.legs).reduce((a, [s, l]) => a + l.q * M(s).mark, 0);
     const fTvl = Object.entries(db.fsupply).reduce((a, [s, q]) => a + q * M(s).fIdx, 0), posTvl = db.pos.reduce((a, p) => a + Math.max(0, posValue(p).equity), 0), swapNotional = db.swaps.reduce((a, s) => a + s.notional, 0);
     return { tvl: poolTvl + vaultNav() + fTvl + posTvl + db.swaps.reduce((a, s) => a + s.margin, 0), poolTvl, vaultTvl: vaultNav(), fTvl, posTvl, swapNotional, hedged, volume: db.volume, vol24: pools.reduce((a, p) => a + p.vol24, 0), fees: db.fees,
-      wallets: Object.keys(db.wallets).length, positions: db.pos.length, swaps: db.swaps.length, orders: db.orders.length, markets: Object.keys(db.mkt).length, genesis: db.genesis };
+      wallets: Object.keys(db.wallets).length, positions: db.pos.length, swaps: db.swaps.length, options: db.opts.length, optNotional: db.opts.reduce((a, o) => a + o.notional, 0), orders: db.orders.length, markets: Object.keys(db.mkt).length, genesis: db.genesis };
   }
   const orders = () => db.orders.map((o) => { const p = posGet(o.pos), v = posView(p); return { ...o, ticker: p.ticker, sym: p.sym, side: p.side, value: v.price, lev: v.lev, discount: v.price > 0 ? o.px / v.price - 1 : 0 }; });
 
   return { C, mark, tick, markets, account, stats, hookFee, swap, addLiquidity, removeLiquidity, pools: () => Object.values(db.pools).map(poolView), poolNav,
     vaultDeposit, vaultWithdraw, vaultRebalance, vaultView, vaultNav, fBuy, fSell, swapOpen, swapClose, swapValue, swapQuote, twap,
+    optBuy, optClose, optQuote, optValue, optVol,
     posOpen, posRedeem, posTransfer, posList, posCancel, posBuy, posValue, positions: () => db.pos.filter((p) => p.shares > 1e-9).map(posView), orders, feed: () => db.feed, W, M };
 }
 

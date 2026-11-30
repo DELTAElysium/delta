@@ -10,7 +10,7 @@
 <main class="wrap">
 <section class="hero"><span class="kick">// documentation</span><h1>How it <span class="g">works.</span></h1><p>Every formula DELTA uses, in the order money moves through it, and the public API that serves the numbers.</p></section>
 <div class="doc">
-<nav class="toc"><a href="#data">Data</a><a href="#ledger">Ledger</a><a href="#hook">Hook pools</a><a href="#vault">Basis vault</a><a href="#ftoken">fTokens</a><a href="#swap">Rate swaps</a><a href="#pos">Position tokens</a><a href="#fees">Fees</a><a href="#api">API</a><a href="#risk">Risks</a></nav>
+<nav class="toc"><a href="#data">Data</a><a href="#ledger">Ledger</a><a href="#hook">Hook pools</a><a href="#vault">Basis vault</a><a href="#ftoken">fTokens</a><a href="#swap">Rate swaps</a><a href="#opt">Rate options</a><a href="#pos">Position tokens</a><a href="#fees">Fees</a><a href="#api">API</a><a href="#risk">Risks</a></nav>
 <article>
 <h2 id="data">Data</h2>
 <p>DELTA reads Hyperliquid's public info endpoint every three seconds for sixteen equity perps. Per market it takes the <b>oracle price</b> (the stock's spot price), the <b>mark price</b> (where the perp trades) and the <b>hourly funding rate</b>. Between two reads, funding accrues at the earlier rate:</p>
@@ -49,6 +49,16 @@ mark  = N × (rate_now − fixed) × years_left
 value = margin ± (carry + mark)        // + for pay fixed, − for receive fixed</pre>
 <p>Margin is 5% of notional or more. The opening fee is 2 bps of notional. A swap is closed when 30 days have passed, or when its value falls to a quarter of its margin.</p>
 
+<h2 id="opt">Rate options</h2>
+<p>A cap or a floor on one market's funding, on a notional <code>N</code>, for 7 days. The buyer pays the premium once.</p>
+<pre>cap   pays  N × max(0, (cumRate − cumRate_open) − strike × years_accrued)
+floor pays  N × max(0, strike × years_accrued − (cumRate − cumRate_open))
+
+premium = N × (7 / 365) × Bachelier(F, strike, sd) × 1.10
+F  = one-hour average funding, annualised
+sd = standard deviation of the last day's funding ÷ √7, at least 25%</pre>
+<p>The holder can exercise at any time for the payoff accrued so far, and the option settles by itself after 7 days. The fixed side of options and swaps runs on accrued time: if the price feed pauses, neither side moves.</p>
+
 <h2 id="pos">Position tokens</h2>
 <p>Opening a position of size <code>S</code> at leverage <code>L</code> posts <code>S / L</code> USDC of margin and mints the same number of shares. The ticker reads <code>pTSLA-5L-a1b</code>: market, leverage, side, id.</p>
 <pre>equity      = margin + q × (mark − entry) − q × (cumFU − cumFU_open)
@@ -57,7 +67,7 @@ maintenance = notional / (2 × max leverage)</pre>
 <ul><li><b>Transfer</b> moves shares to any address.</li><li><b>List</b> puts shares in escrow at a price. A buyer pays the seller, less a 0.3% fee.</li><li><b>Redeem</b> closes that fraction of the position and pays its equity, less 6 bps of the closed notional.</li><li><b>Liquidation</b> at maintenance takes 0.5% of notional, cancels listings and pays the rest to holders pro rata.</li></ul>
 
 <h2 id="fees">Fees</h2>
-<table><tbody><tr><td>hook swap</td><td>5 to 100 bps, 90% to the pool, 10% to the protocol</td></tr><tr><td>hedge order</td><td>4.5 bps, Hyperliquid's taker fee</td></tr><tr><td>vault trade</td><td>5 bps stock, 4.5 bps perp</td></tr><tr><td>fToken</td><td>5 bps mint, 5 bps redeem</td></tr><tr><td>rate swap</td><td>2 bps of notional, 0.25% spread on the fixed rate</td></tr><tr><td>position</td><td>6 bps open, 6 bps redeem, 0.5% at liquidation, 0.3% on a sale</td></tr></tbody></table>
+<table><tbody><tr><td>hook swap</td><td>5 to 100 bps, 90% to the pool, 10% to the protocol</td></tr><tr><td>hedge order</td><td>4.5 bps, Hyperliquid's taker fee</td></tr><tr><td>vault trade</td><td>5 bps stock, 4.5 bps perp</td></tr><tr><td>fToken</td><td>5 bps mint, 5 bps redeem</td></tr><tr><td>rate swap</td><td>2 bps of notional, 0.25% spread on the fixed rate</td></tr><tr><td>rate option</td><td>10% spread inside the premium</td></tr><tr><td>position</td><td>6 bps open, 6 bps redeem, 0.5% at liquidation, 0.3% on a sale</td></tr></tbody></table>
 
 <h2 id="api">API</h2>
 <p>JSON over HTTPS with open CORS. Reads need no key.</p>
@@ -74,6 +84,7 @@ maintenance = notional / (2 × max leverage)</pre>
 <tr><td>POST /api/vault/deposit · /withdraw</td><td><code>{wallet, usdc}</code> · <code>{wallet, pct}</code></td></tr>
 <tr><td>POST /api/ftoken/buy · /sell</td><td><code>{wallet, sym, usdc}</code> · <code>{wallet, sym, pct}</code></td></tr>
 <tr><td>POST /api/rateswap/open · /close</td><td><code>{wallet, sym, side: "pay"|"receive", notional, margin?}</code> · <code>{wallet, id}</code></td></tr>
+<tr><td>POST /api/option/buy · /close</td><td><code>{wallet, sym, kind: "cap"|"floor", notional, strike}</code> (strike in % a year) · <code>{wallet, id}</code></td></tr>
 <tr><td>POST /api/pos/open</td><td><code>{wallet, sym, side: "long"|"short", sizeUsd, lev}</code></td></tr>
 <tr><td>POST /api/pos/redeem · /transfer · /list</td><td><code>{wallet, id, pct}</code> · <code>{wallet, id, to, shares}</code> · <code>{wallet, id, shares, px}</code></td></tr>
 <tr><td>POST /api/pos/buy · /cancel</td><td><code>{wallet, id}</code> with the listing id</td></tr>
