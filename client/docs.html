@@ -10,10 +10,10 @@
 <main class="wrap">
 <section class="hero"><span class="kick">// documentation</span><h1>How it <span class="g">works.</span></h1><p>Every formula DELTA uses, in the order money moves through it, and the public API that serves the numbers.</p></section>
 <div class="doc">
-<nav class="toc"><a href="#data">Data</a><a href="#ledger">Ledger</a><a href="#hook">Hook pools</a><a href="#vault">Basis vault</a><a href="#ftoken">fTokens</a><a href="#swap">Rate swaps</a><a href="#opt">Rate options</a><a href="#pos">Position tokens</a><a href="#fees">Fees</a><a href="#api">API</a><a href="#risk">Risks</a></nav>
+<nav class="toc"><a href="#data">Data</a><a href="#ledger">Ledger</a><a href="#hook">Hook pools</a><a href="#vault">Basis vault</a><a href="#ftoken">fTokens</a><a href="#swap">Rate swaps</a><a href="#opt">Rate options</a><a href="#pos">Position tokens</a><a href="#lb">Leaderboard</a><a href="#fees">Fees</a><a href="#api">API</a><a href="#risk">Risks</a></nav>
 <article>
 <h2 id="data">Data</h2>
-<p>DELTA reads Hyperliquid's public info endpoint every three seconds for sixteen equity perps. Per market it takes the <b>oracle price</b> (the stock's spot price), the <b>mark price</b> (where the perp trades) and the <b>hourly funding rate</b>. Between two reads, funding accrues at the earlier rate:</p>
+<p>DELTA reads Hyperliquid's public info endpoint every three seconds for 40 perps: 27 stocks, 7 commodities, 3 indices and 3 currencies. Each market has a <code>kind</code> and a <code>name</code> in the API. Per market it takes the <b>oracle price</b> (the spot price), the <b>mark price</b> (where the perp trades) and the <b>hourly funding rate</b>. Between two reads, funding accrues at the earlier rate:</p>
 <pre>dRate   = funding × seconds / 3600
 cumRate += dRate                  // funding per 1 USDC of notional
 cumFU   += mark × dRate           // funding per share of the perp
@@ -66,6 +66,9 @@ share value = equity / shares
 maintenance = notional / (2 × max leverage)</pre>
 <ul><li><b>Transfer</b> moves shares to any address.</li><li><b>List</b> puts shares in escrow at a price. A buyer pays the seller, less a 0.3% fee.</li><li><b>Redeem</b> closes that fraction of the position and pays its equity, less 6 bps of the closed notional.</li><li><b>Liquidation</b> at maintenance takes 0.5% of notional, cancels listings and pays the rest to holders pro rata.</li></ul>
 
+<h2 id="lb">Leaderboard</h2>
+<p>Season 1 ranks addresses by account equity: USDC, spot holdings at the oracle price, pool and vault shares, fTokens, swaps, options and position tokens. Every address opens with 10,000 USDC, so equity above that is gain. An address is ranked once it has acted. The board is recomputed at most every five seconds.</p>
+
 <h2 id="fees">Fees</h2>
 <table><tbody><tr><td>hook swap</td><td>5 to 100 bps, 90% to the pool, 10% to the protocol</td></tr><tr><td>hedge order</td><td>4.5 bps, Hyperliquid's taker fee</td></tr><tr><td>vault trade</td><td>5 bps stock, 4.5 bps perp</td></tr><tr><td>fToken</td><td>5 bps mint, 5 bps redeem</td></tr><tr><td>rate swap</td><td>2 bps of notional, 0.25% spread on the fixed rate</td></tr><tr><td>rate option</td><td>10% spread inside the premium</td></tr><tr><td>position</td><td>6 bps open, 6 bps redeem, 0.5% at liquidation, 0.3% on a sale</td></tr></tbody></table>
 
@@ -76,6 +79,7 @@ maintenance = notional / (2 × max leverage)</pre>
 <tr><td>GET /api/pools</td><td>price, fee, reserves, hedge, volume, fee and funding APR per pool</td></tr>
 <tr><td>GET /api/vault</td><td>share price, legs, funding, basis and cost totals, history</td></tr>
 <tr><td>GET /api/positions</td><td>every position token and every listing</td></tr>
+<tr><td>GET /api/leaderboard</td><td>top 50 by equity; add <code>?wallet=0x…</code> for that address's rank</td></tr>
 <tr><td>GET /api/stats</td><td>totals across the protocol</td></tr>
 <tr><td>GET /api/feed</td><td>the last 40 events</td></tr>
 <tr><td>POST /api/account</td><td><code>{wallet}</code> → balances, holdings, equity</td></tr>

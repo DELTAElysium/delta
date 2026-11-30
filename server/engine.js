@@ -1,4 +1,4 @@
-// DELTA engine: four products on one ledger, all marked to Hyperliquid's equity perps.
+// DELTA engine: four products on one ledger, all marked to Hyperliquid's stock, commodity, index and currency perps.
 //   1. hooks      strategy hook on stock/USDC pools: funding-aware fee before a swap, perp hedge after it
 //   2. vault      the basis trade: long the stock, short the perp, collect funding
 //   3. rates      funding as an asset: fTokens (compounding funding index) and fixed-for-floating rate swaps
@@ -6,7 +6,18 @@
 // Pure state machine. No I/O here: index.js feeds it prices and persists `db`.
 'use strict';
 
-const STOCKS = ['TSLA', 'NVDA', 'AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META', 'HOOD', 'COIN', 'PLTR', 'AMD', 'MU', 'INTC', 'MSTR', 'CRCL', 'NFLX'];
+// Every market DELTA lists: [Hyperliquid symbol, kind, display name]. Order here is the order everywhere.
+const LIST = [
+  ['TSLA', 'stock', 'Tesla'], ['NVDA', 'stock', 'Nvidia'], ['AAPL', 'stock', 'Apple'], ['MSFT', 'stock', 'Microsoft'], ['GOOGL', 'stock', 'Alphabet'], ['AMZN', 'stock', 'Amazon'], ['META', 'stock', 'Meta'],
+  ['HOOD', 'stock', 'Robinhood'], ['COIN', 'stock', 'Coinbase'], ['PLTR', 'stock', 'Palantir'], ['AMD', 'stock', 'AMD'], ['MU', 'stock', 'Micron'], ['INTC', 'stock', 'Intel'], ['MSTR', 'stock', 'Strategy'],
+  ['CRCL', 'stock', 'Circle'], ['NFLX', 'stock', 'Netflix'], ['ORCL', 'stock', 'Oracle'], ['TSM', 'stock', 'TSMC'], ['BABA', 'stock', 'Alibaba'], ['COST', 'stock', 'Costco'], ['LLY', 'stock', 'Eli Lilly'],
+  ['RIVN', 'stock', 'Rivian'], ['CRWV', 'stock', 'CoreWeave'], ['SNDK', 'stock', 'Sandisk'], ['AVGO', 'stock', 'Broadcom'], ['GME', 'stock', 'GameStop'], ['RKLB', 'stock', 'Rocket Lab'],
+  ['GOLD', 'commodity', 'Gold'], ['SILVER', 'commodity', 'Silver'], ['CL', 'commodity', 'WTI crude oil'], ['BRENTOIL', 'commodity', 'Brent crude oil'], ['COPPER', 'commodity', 'Copper'], ['NATGAS', 'commodity', 'Natural gas'], ['PLATINUM', 'commodity', 'Platinum'],
+  ['SP500', 'index', 'US 500'], ['XYZ100', 'index', 'US tech 100'], ['JP225', 'index', 'Japan 225'],
+  ['EUR', 'fx', 'Euro / US dollar'], ['JPY', 'fx', 'US dollar / yen'], ['GBP', 'fx', 'Pound / US dollar'],
+];
+const MARKETS = LIST.map((x) => x[0]), INFO = Object.fromEntries(LIST.map(([s, kind, name]) => [s, { kind, name }]));
+const rank = (s) => { const i = MARKETS.indexOf(s); return i < 0 ? 1e9 : i; }, info = (s) => INFO[s] || { kind: 'stock', name: s };
 const C = {
   SEED_USDC: 10000,          // ledger balance every new wallet starts with
   POOL_SEED: 200000,         // protocol-owned liquidity per pool (USDC value)
@@ -132,7 +143,7 @@ function createEngine(db, opt = {}) {
   }
   function poolView(p) {
     const m = M(p.sym), nav = poolNav(p, m), day = p.day.reduce((a, d) => [a[0] + d[1], a[1] + d[2]], [0, 0]), hedgeUsd = -p.hq * m.mark;
-    return { sym: p.sym, price: p.y / p.x, oracle: m.oracle, mark: m.mark, basisBps: basis(m) * 1e4, fee: hookFee(m), stock: p.x, usdc: p.y, tvl: nav, nps: nav / p.shares, shares: p.shares,
+    return { sym: p.sym, kind: info(p.sym).kind, name: info(p.sym).name, price: p.y / p.x, oracle: m.oracle, mark: m.mark, basisBps: basis(m) * 1e4, fee: hookFee(m), stock: p.x, usdc: p.y, tvl: nav, nps: nav / p.shares, shares: p.shares,
       hedge: p.hq, hedgeUsd, hedgeCash: p.hedgeCash, vol24: day[0], fees24: day[1], volume: p.stat.vol, fees: p.stat.fees, swaps: p.stat.swaps,
       fundingEarned: p.stat.funding, hedgeCost: p.stat.hedgeCost, feeApr: nav > 0 ? day[1] * 365 / nav : 0, fundingApr: nav > 0 ? m.funding * HOURS * hedgeUsd / nav : 0, protocolOwned: (p.lp[PROTOCOL] || 0) / p.shares };
   }
@@ -289,8 +300,8 @@ function createEngine(db, opt = {}) {
   }
 
   // ---------------------------------------------------------------- views
-  function markets() { return Object.values(db.mkt).map((m) => ({ sym: m.sym, oracle: m.oracle, mark: m.mark, basisBps: basis(m) * 1e4, funding: m.funding, apr: m.funding * HOURS, twapApr: twap(m), apr7: m.apr7 == null ? null : m.apr7, change: m.prev ? (m.oracle / m.prev - 1) * 100 : 0,
-    maxLev: m.maxLev, vol24: m.vol24, oi: m.oi, fIdx: m.fIdx, fSupply: db.fsupply[m.sym] || 0, optVol: optVol(m), payFixed: swapQuote(m, 'pay'), receiveFixed: swapQuote(m, 'receive') })).sort((a, b) => STOCKS.indexOf(a.sym) - STOCKS.indexOf(b.sym)); }
+  function markets() { return Object.values(db.mkt).map((m) => ({ sym: m.sym, kind: info(m.sym).kind, name: info(m.sym).name, oracle: m.oracle, mark: m.mark, basisBps: basis(m) * 1e4, funding: m.funding, apr: m.funding * HOURS, twapApr: twap(m), apr7: m.apr7 == null ? null : m.apr7, change: m.prev ? (m.oracle / m.prev - 1) * 100 : 0,
+    maxLev: m.maxLev, vol24: m.vol24, oi: m.oi, fIdx: m.fIdx, fSupply: db.fsupply[m.sym] || 0, optVol: optVol(m), payFixed: swapQuote(m, 'pay'), receiveFixed: swapQuote(m, 'receive') })).sort((a, b) => rank(a.sym) - rank(b.sym)); }
   function account(addr) {
     const a = lc(addr), w = W(a), out = { wallet: a, usdc: w.usdc, stocks: [], ftokens: [], lps: [], swaps: [], positions: [], orders: [] }; let eq = w.usdc;
     for (const [s, q] of Object.entries(w.stock)) { const v = q * M(s).oracle; out.stocks.push({ sym: s, qty: q, usd: v }); eq += v; }
@@ -311,10 +322,18 @@ function createEngine(db, opt = {}) {
   }
   const orders = () => db.orders.map((o) => { const p = posGet(o.pos), v = posView(p); return { ...o, ticker: p.ticker, sym: p.sym, side: p.side, value: v.price, lev: v.lev, discount: v.price > 0 ? o.px / v.price - 1 : 0 }; });
 
-  return { C, mark, tick, markets, account, stats, hookFee, swap, addLiquidity, removeLiquidity, pools: () => Object.values(db.pools).map(poolView), poolNav,
+  // Season 1: every address opens with the same balance, so rank is simply account equity. Addresses that never acted are not ranked.
+  function leaderboard(addr) {
+    const rows = Object.keys(db.wallets).filter((w) => w !== PROTOCOL).map((w) => { const a = account(w); return { wallet: w, equity: a.equity, pnl: a.pnl, pnlPct: a.pnl / C.SEED_USDC, idle: a.usdc === C.SEED_USDC && a.pnl === 0 }; });
+    const ranked = rows.filter((r) => !r.idle).sort((a, b) => b.equity - a.equity).map(({ idle, ...r }, i) => ({ rank: i + 1, ...r }));
+    const mine = addr && isWallet(addr) ? lc(addr) : null, me = mine ? ranked.find((r) => r.wallet === mine) || (db.wallets[mine] ? { rank: null, wallet: mine, equity: C.SEED_USDC, pnl: 0, pnlPct: 0 } : null) : null;
+    return { season: 1, seed: C.SEED_USDC, traders: ranked.length, top: ranked.slice(0, 50), me };
+  }
+
+  return { C, mark, tick, markets, account, stats, hookFee, swap, addLiquidity, removeLiquidity, pools: () => Object.values(db.pools).map(poolView).sort((a, b) => rank(a.sym) - rank(b.sym)), poolNav, leaderboard,
     vaultDeposit, vaultWithdraw, vaultRebalance, vaultView, vaultNav, fBuy, fSell, swapOpen, swapClose, swapValue, swapQuote, twap,
     optBuy, optClose, optQuote, optValue, optVol,
     posOpen, posRedeem, posTransfer, posList, posCancel, posBuy, posValue, positions: () => db.pos.filter((p) => p.shares > 1e-9).map(posView), orders, feed: () => db.feed, W, M };
 }
 
-module.exports = { createEngine, STOCKS, C, PROTOCOL, isWallet };
+module.exports = { createEngine, MARKETS, INFO, C, PROTOCOL, isWallet };

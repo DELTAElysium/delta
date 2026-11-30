@@ -2,7 +2,7 @@
 const X_URL = '{{X_URL}}', GH_URL = '{{GH_URL}}';
 // the mark: a delta, one half solid and one half open. Long one side, short the other.
 const LOGO = '<svg viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="dlg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#c8ccd2"/><stop offset="1" stop-color="#6f747d"/></linearGradient></defs><path d="M20 4 4 35h16Z" fill="url(#dlg)"/><path fill-rule="evenodd" d="M20 4 36 35H20ZM21.7 11.4 33 33.3H21.7Z" fill="url(#dlg)"/><circle cx="20" cy="26" r="2.3" fill="#0b0b0b"/></svg>';
-const NAV = [['/hooks', 'Hooks'], ['/vault', 'Basis vault'], ['/rates', 'Funding rates'], ['/positions', 'Position tokens'], ['/docs', 'Docs']];
+const NAV = [['/hooks', 'Hooks'], ['/vault', 'Vault'], ['/rates', 'Rates'], ['/positions', 'Positions'], ['/leaderboard', 'Leaderboard'], ['/docs', 'Docs']];
 const XI = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.9 1.2h3.7l-8 9.2 9.4 12.4h-7.4l-5.8-7.6-6.6 7.6H.5l8.6-9.8L.1 1.2h7.6l5.2 6.9 6-6.9Zm-1.3 19.4h2L6.5 3.3H4.3l13.3 17.3Z"/></svg>';
 const GI = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>';
 const $ = (i) => document.getElementById(i);
@@ -11,6 +11,12 @@ const short = (h, a = 6, b = 4) => (h ? h.slice(0, a) + '…' + h.slice(-b) : ''
 const ago = (t) => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? s + 's' : s < 3600 ? Math.round(s / 60) + 'm' : s < 86400 ? Math.round(s / 3600) + 'h' : Math.round(s / 86400) + 'd'; };
 const n = (x, d = 2) => (+x || 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const usd = (x, d) => { x = +x || 0; const a = Math.abs(x); if (d == null && a >= 1e9) return (x < 0 ? '-' : '') + '$' + n(a / 1e9, 2) + 'B'; if (d == null && a >= 1e6) return (x < 0 ? '-' : '') + '$' + n(a / 1e6, 2) + 'M'; return (x < 0 ? '-$' : '$') + n(a, d == null ? (a >= 10000 ? 0 : 2) : d); };
+// a market price: more decimals the smaller it is (EUR 1.0889, copper 5.554, an index 27,086.00)
+const px = (x) => { x = +x || 0; const a = Math.abs(x); return (x < 0 ? '-$' : '$') + n(a, a >= 100 ? 2 : a >= 10 ? 3 : a >= 1 ? 4 : 5); };
+const KINDS = [['stock', 'Stocks'], ['commodity', 'Commodities'], ['index', 'Indices'], ['fx', 'Currencies']];
+// <option>s for a market picker, grouped by kind
+const symOptions = (list, label) => KINDS.map(([k, t]) => { const g = list.filter((x) => (x.kind || 'stock') === k); return g.length ? `<optgroup label="${t}">${g.map((x) => `<option value="${x.sym}">${esc(label(x))}</option>`).join('')}</optgroup>` : ''; }).join('');
+const named = (x) => x.sym + (x.name && x.kind !== 'stock' ? ' · ' + x.name : '');
 const pct = (x, d = 2) => ((+x || 0) * 100).toFixed(d) + '%';
 // signed, coloured number; a value that rounds to zero is shown plain
 const sgn = (x, f) => { const t = f(Math.abs(x)), z = !/[1-9]/.test(t); return `<span class="${z ? '' : x > 0 ? 'up' : 'dn'}">${z ? '' : x > 0 ? '+' : '-'}${t}</span>`; };
@@ -54,7 +60,7 @@ function chrome(active, links) {
   document.body.prepend(h); h.querySelector('.burger').onclick = () => h.classList.toggle('open'); h.querySelectorAll('nav a').forEach((a) => a.addEventListener('click', () => h.classList.remove('open')));
   $('wbtn').onclick = connect; $('wnav').onclick = (e) => { e.preventDefault(); connect(); };
   const f = document.createElement('footer'); f.className = 'foot';
-  f.innerHTML = `<div class="wrap"><a class="logo" href="/">${LOGO}<span>DELTA</span></a><div class="fl">${NAV.map(([u, l]) => `<a href="${u}">${l}</a>`).join('')}${X_URL ? `<a href="${X_URL}" target="_blank" rel="noopener">X</a>` : ''}${GH_URL ? `<a href="${GH_URL}" target="_blank" rel="noopener">GitHub</a>` : ''}</div><p>DELTA is a derivatives layer for tokenized equities on Elysium. Every pool, vault, rate and position is marked to Hyperliquid's oracle price, mark price and hourly funding. Leverage and funding-rate products can lose the full margin posted.</p></div>`;
+  f.innerHTML = `<div class="wrap"><a class="logo" href="/">${LOGO}<span>DELTA</span></a><div class="fl">${NAV.map(([u, l]) => `<a href="${u}">${l}</a>`).join('')}${X_URL ? `<a href="${X_URL}" target="_blank" rel="noopener">X</a>` : ''}${GH_URL ? `<a href="${GH_URL}" target="_blank" rel="noopener">GitHub</a>` : ''}</div><p>DELTA is a derivatives layer for tokenized stocks, commodities, indices and currencies on Elysium. Every pool, vault, rate and position is marked to Hyperliquid's oracle price, mark price and hourly funding. Leverage and funding-rate products can lose the full margin posted.</p></div>`;
   document.body.append(f);
   api('/api/config').then((c) => { DW.cfg = c; refreshAccount(); });
   const tickH = async () => { const s = await api('/api/stats'); const e = $('navh'); if (e && !s.error) e.textContent = s.live ? s.markets + ' markets live' : 'reconnecting'; };

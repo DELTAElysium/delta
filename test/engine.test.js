@@ -196,3 +196,33 @@ test('a gap in the price feed does not move swaps or options: the fixed leg runs
   const sw = s.eng.account(A).swaps[0], op = s.eng.account(B).options[0];
   assert.ok(Math.abs(sw.carry) < 0.01, 'carry ' + sw.carry); assert.ok(op.value < 0.01, 'floor ' + op.value);
 });
+
+test('the engine lists 40 markets: 27 stocks, 7 commodities, 3 indices, 3 currencies', () => {
+  const { MARKETS, INFO } = require('../server/engine'); assert.equal(MARKETS.length, 40); assert.equal(new Set(MARKETS).size, 40);
+  const by = (k) => MARKETS.filter((s) => INFO[s].kind === k).length; assert.deepEqual([by('stock'), by('commodity'), by('index'), by('fx')], [27, 7, 3, 3]);
+});
+
+test('a new market on an existing ledger gets its own pool without touching the old ones', () => {
+  const s = boot(); s.eng.swap(A, 'TSLA', 'buy', 500); const before = JSON.stringify(s.db.pools.TSLA);
+  s.feed({}, 3); const tsla = JSON.stringify(s.db.pools.TSLA);
+  s.eng.mark([{ sym: 'GOLD', oracle: 3600, mark: 3601, funding: 0.00002, maxLev: 25 }, { sym: 'EUR', oracle: 1.0889, mark: 1.0889, funding: 0, maxLev: 50 }]);
+  assert.equal(JSON.stringify(s.db.pools.TSLA), tsla); assert.ok(before.length > 0);
+  const g = s.eng.pools().find((p) => p.sym === 'GOLD'), e = s.eng.pools().find((p) => p.sym === 'EUR');
+  near(g.tvl, C.POOL_SEED, 1e-6); near(g.price, 3600); assert.equal(g.kind, 'commodity'); assert.equal(g.name, 'Gold'); near(e.price, 1.0889); assert.equal(e.kind, 'fx');
+  assert.deepEqual(s.eng.markets().map((m) => m.sym), ['TSLA', 'NVDA', 'AAPL', 'GOLD', 'EUR'], 'listed in catalogue order');
+  assert.ok(s.eng.swap(A, 'EUR', 'buy', 100).ok); assert.ok(s.eng.fBuy(A, 'EUR', 100).ok); near(s.eng.M('EUR').fIdx, 1);
+});
+
+test('a zero-funding market is never held by the vault', () => {
+  const s = boot([{ sym: 'EUR', oracle: 1.09, mark: 1.09, funding: 0, maxLev: 50 }, { sym: 'GOLD', oracle: 3600, mark: 3600, funding: 0.0001, maxLev: 25 }]);
+  assert.deepEqual(s.eng.vaultView().legs.map((l) => l.sym), ['GOLD']);
+});
+
+test('the leaderboard ranks active addresses by equity and leaves idle ones out', () => {
+  const s = boot(), Cc = '0x' + 'c'.repeat(40); s.eng.account(Cc);
+  s.eng.posOpen(A, 'TSLA', 'long', 5000, 5); s.eng.posOpen(B, 'TSLA', 'short', 5000, 5); s.feed({ TSLA: { oracle: 412, mark: 412.4 } }, 3);
+  const lb = s.eng.leaderboard(B); assert.equal(lb.season, 1); assert.equal(lb.traders, 2); assert.deepEqual(lb.top.map((r) => r.wallet), [A, B]); assert.deepEqual(lb.top.map((r) => r.rank), [1, 2]);
+  assert.ok(lb.top[0].pnl > 0 && lb.top[1].pnl < 0); near(lb.top[0].pnlPct, lb.top[0].pnl / C.SEED_USDC); assert.equal(lb.me.rank, 2);
+  assert.equal(s.eng.leaderboard(Cc).me.rank, null, 'idle address is known but unranked'); assert.equal(s.eng.leaderboard('0x' + 'd'.repeat(40)).me, null); assert.equal(s.eng.leaderboard('junk').me, null);
+  assert.ok(!lb.top.some((r) => r.wallet === 'protocol'));
+});

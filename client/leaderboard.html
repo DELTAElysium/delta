@@ -1,0 +1,31 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leaderboard · DELTA</title><link rel="canonical" href="https://deltaelysium.xyz/leaderboard"><meta property="og:url" content="https://deltaelysium.xyz/leaderboard"><meta property="og:type" content="website"><meta property="og:image" content="https://deltaelysium.xyz/og.png"><meta name="twitter:image" content="https://deltaelysium.xyz/og.png"><meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/delta.css">
+<meta name="description" content="DELTA Season 1 leaderboard: every address opens with 10,000 USDC and is ranked by account equity.">
+<meta property="og:title" content="DELTA leaderboard · Season 1"><meta property="og:description" content="Every address opens with 10,000 USDC. Ranked by account equity across pools, vault, rates, options and position tokens.">
+<style>
+td.rk{width:70px;color:var(--fog)}tr.me td{background:var(--graphite)}tr.me td:first-child{box-shadow:inset 2px 0 0 var(--chrome)}tr.top td.rk{color:var(--chrome)}
+.lb{margin-top:22px}.rule{display:grid;grid-template-columns:repeat(3,1fr);margin-top:12px}.rule>div{padding:20px 22px;border-right:1px solid var(--line)}.rule>div:last-child{border-right:0}.rule p{color:var(--fog);font-size:13.5px;line-height:1.6;margin-top:8px}
+@media(max-width:980px){.rule{grid-template-columns:1fr}.rule>div{border-right:0;border-bottom:1px solid var(--line)}}
+</style></head><body>
+<main class="wrap">
+<section class="hero"><span class="kick">// leaderboard · season 1</span>
+<h1>Same start.<br><span class="g">Ranked by equity.</span></h1>
+<p>Every address opens with 10,000 USDC on the DELTA ledger. The board ranks them by what that is worth now, across pools, the vault, funding tokens, swaps, options and position tokens, on 40 markets.</p></section>
+<div class="kpis" id="kp"></div>
+<div class="frame rule">
+ <div><span class="cap">how you get on it</span><p>Connect an address and make one move: a swap, a deposit, a mint, anything. Addresses that have not acted are not ranked.</p></div>
+ <div><span class="cap">what counts</span><p>Account equity: USDC plus everything you hold, valued at Hyperliquid's live prices. Equity above 10,000 is gain.</p></div>
+ <div><span class="cap">how often it moves</span><p>Prices update every three seconds and the board is recomputed every five.</p></div>
+</div>
+<div class="card lb"><div class="hd"><h3>Season 1</h3><span class="cap" id="lc"></span></div><div id="board"><div class="empty">Loading the board.</div></div></div>
+</main>
+<script src="/common.js"></script><script>
+chrome('/leaderboard');
+const row = (r, mine) => `<tr class="${mine ? 'me' : ''} ${r.rank && r.rank <= 3 ? 'top' : ''}"><td class="rk">${r.rank ? '#' + r.rank : '—'}</td><td>${short(r.wallet, 8, 6)}${mine ? ' <span class="tag">you</span>' : ''}</td><td class="r">${usd(r.equity, 2)}</td><td class="r">${sgn(r.pnl, (x) => usd(x, 2))}</td><td class="r">${sgn(r.pnlPct, (x) => pct(x, 2))}</td></tr>`;
+async function load() { const d = await api('/api/leaderboard' + (DW.addr ? '?wallet=' + DW.addr : '')); if (d.error) return;
+  const me = d.me, best = d.top[0], inTop = me && d.top.some((r) => r.wallet === me.wallet);
+  $('kp').innerHTML = [['Addresses ranked', n(d.traders, 0), 'made at least one move'], ['Leader', best ? usd(best.equity, 2) : '—', best ? short(best.wallet, 6, 4) + ' · ' + (best.pnl >= 0 ? '+' : '') + pct(best.pnlPct, 2) : 'no one yet'], ['Your rank', me ? (me.rank ? '#' + me.rank : 'unranked') : '—', me ? (me.rank ? 'of ' + n(d.traders, 0) : 'make a move to enter') : 'connect to see it'], ['Your equity', me ? usd(me.equity, 2) : '—', me ? (me.pnl >= 0 ? '+' : '') + pct(me.pnlPct, 2) + ' since the start' : 'starts at ' + usd(d.seed, 0)]].map(([k, v, t]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${esc(t)}</div></div>`).join('');
+  $('lc').textContent = 'top ' + d.top.length + ' of ' + d.traders;
+  $('board').innerHTML = d.top.length ? `<div class="tw"><table><thead><tr><th>Rank</th><th>Address</th><th class="r">Equity</th><th class="r">Gain</th><th class="r">Since start</th></tr></thead><tbody>${d.top.map((r) => row(r, me && r.wallet === me.wallet)).join('')}${me && me.rank && !inTop ? row(me, true) : ''}</tbody></table></div>` : '<div class="empty">No one is ranked yet. The first address to make a move takes the top spot.</div>'; }
+load(); setInterval(load, 5000);
+</script></body></html>

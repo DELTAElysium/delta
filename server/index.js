@@ -4,7 +4,7 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { createEngine, STOCKS, C, isWallet } = require('./engine');
+const { createEngine, MARKETS, C, isWallet } = require('./engine');
 
 const PORT = +(process.env.PORT || 8344);
 const ROOT = path.join(__dirname, '..', 'client');
@@ -27,14 +27,14 @@ const hl = async (body) => { const r = await fetch(HL, { method: 'POST', headers
 async function pull() {
   try {
     const [meta, ctxs] = await hl({ type: 'metaAndAssetCtxs', dex: HL_DEX }), rows = [];
-    meta.universe.forEach((u, i) => { const sym = u.name.split(':').pop(), c = ctxs[i]; if (u.isDelisted || !STOCKS.includes(sym) || !c) return;
+    meta.universe.forEach((u, i) => { const sym = u.name.split(':').pop(), c = ctxs[i]; if (u.isDelisted || !MARKETS.includes(sym) || !c) return;
       rows.push({ sym, oracle: +c.oraclePx, mark: +c.markPx, funding: +c.funding, premium: +c.premium || 0, maxLev: u.maxLeverage, vol24: +c.dayNtlVlm, oi: +c.openInterest * +c.markPx, prev: +c.prevDayPx, apr7: APR7[sym] }); });
     if (rows.length) { eng.mark(rows); LIVE = true; LAST_OK = Date.now(); save(); }
   } catch (e) { LIVE = Date.now() - LAST_OK < 30e3; }
 }
 // seven-day average funding per market, from Hyperliquid's own funding history
 async function pullHistory() {
-  for (const sym of STOCKS) {
+  for (const sym of MARKETS) {
     try { const h = await hl({ type: 'fundingHistory', coin: HL_DEX + ':' + sym, startTime: Date.now() - 7 * 864e5 }); if (Array.isArray(h) && h.length) APR7[sym] = h.reduce((a, x) => a + +x.fundingRate, 0) / h.length * 8760; } catch (e) {}
     await new Promise((r) => setTimeout(r, 250));
   }
@@ -42,7 +42,7 @@ async function pullHistory() {
 
 // ---- http ----
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.mp4': 'video/mp4', '.txt': 'text/plain' };
-const PAGES = { '/': 'index.html', '/hooks': 'hooks.html', '/vault': 'vault.html', '/rates': 'rates.html', '/positions': 'positions.html', '/docs': 'docs.html' };
+const PAGES = { '/': 'index.html', '/hooks': 'hooks.html', '/vault': 'vault.html', '/rates': 'rates.html', '/positions': 'positions.html', '/leaderboard': 'leaderboard.html', '/docs': 'docs.html' };
 function serve(req, res) {
   let u = decodeURIComponent(req.url.split('?')[0]).replace(/\/+$/, '') || '/';
   const f = path.normalize(path.join(ROOT, PAGES[u] || u));
@@ -56,7 +56,11 @@ function serve(req, res) {
 const json = (res, o, code = 200) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(o)); };
 const body = (req) => new Promise((r) => { let b = ''; req.on('data', (c) => { b += c; if (b.length > 1e4) req.destroy(); }); req.on('end', () => { try { r(JSON.parse(b || '{}')); } catch (e) { r({}); } }); });
 
+// the leaderboard walks every wallet, so each answer is kept for five seconds
+const LB = new Map();
+function leaderboard(q) { const w = isWallet(q.get('wallet')) ? q.get('wallet').toLowerCase() : '', hit = LB.get(w); if (hit && Date.now() - hit.t < 5000) return hit.d; if (LB.size > 500) LB.clear(); const d = eng.leaderboard(w); LB.set(w, { t: Date.now(), d }); return d; }
 const GET = {
+  '/api/leaderboard': (q) => leaderboard(q),
   '/api/config': () => ({ token: 'DELTA', mint: DELTA_MINT, x: X_URL, gh: GH_URL, chain: CHAIN, live: LIVE, lastPrice: LAST_OK, source: 'Hyperliquid · ' + HL_DEX, seed: C.SEED_USDC, params: C }),
   '/api/markets': () => eng.markets(),
   '/api/pools': () => eng.pools(),
@@ -88,7 +92,7 @@ const server = http.createServer(async (req, res) => {
   const u = req.url.split('?')[0];
   try {
     if (req.method === 'OPTIONS') { res.writeHead(204, { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'content-type' }); return res.end(); }
-    if (req.method === 'GET' && GET[u]) return json(res, GET[u]());
+    if (req.method === 'GET' && GET[u]) return json(res, GET[u](new URL(req.url, 'http://x').searchParams));
     if (req.method === 'POST' && (u === '/api/account' || POST[u])) {
       const d = await body(req);
       if (!isWallet(d.wallet)) return json(res, { error: 'connect a wallet first' });
