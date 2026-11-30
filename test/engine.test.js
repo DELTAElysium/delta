@@ -186,7 +186,7 @@ test('an option can be exercised early, expires after 7 days and never costs mor
 test('option input is validated', () => {
   const { eng } = boot(); assert.ok(eng.optBuy(A, 'ZZZ', 'cap', 1000, 10).error); assert.ok(eng.optBuy(A, 'TSLA', 'cap', 0, 10).error); assert.ok(eng.optBuy(A, 'TSLA', 'cap', 1000, 'x').error);
   assert.ok(eng.optBuy(A, 'TSLA', 'cap', 1000, 99999).error); assert.ok(eng.optBuy(A, 'TSLA', 'cap', 1e12, 50).error); assert.ok(eng.optClose(A, 'nope').error);
-  const o = eng.optBuy(A, 'TSLA', 'cap', 1000, 500); assert.ok(o.ok); assert.ok(eng.optClose(A, o.option.id).error, 'nothing to exercise'); assert.equal(eng.account(A).options.length, 1);
+  const o = eng.optBuy(A, 'TSLA', 'cap', 1000, 100); assert.ok(o.ok, o.error); assert.ok(eng.optClose(A, o.option.id).error, 'nothing to exercise'); assert.equal(eng.account(A).options.length, 1);
 });
 
 test('a gap in the price feed does not move swaps or options: the fixed leg runs on accrued time', () => {
